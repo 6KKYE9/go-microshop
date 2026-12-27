@@ -22,7 +22,7 @@ func main() {
 	reg.RegisterRoutes(regMux)
 	go func() {
 		log.Printf("注册中心 %s", *regAddr)
-		log.Fatal(http.ListenAndServe(*regAddr, regMux))
+		log.Fatal(listen(*regAddr, regMux))
 	}()
 
 	// 2) 后端服务
@@ -33,14 +33,14 @@ func main() {
 	productMux.HandleFunc("/", products.handle)
 	go func() {
 		log.Printf("商品服务 %s", *productAddr)
-		log.Fatal(http.ListenAndServe(*productAddr, productMux))
+		log.Fatal(listen(*productAddr, productMux))
 	}()
 
 	orderMux := http.NewServeMux()
 	orderMux.HandleFunc("/", orders.handle)
 	go func() {
 		log.Printf("订单服务 %s", *orderAddr)
-		log.Fatal(http.ListenAndServe(*orderAddr, orderMux))
+		log.Fatal(listen(*orderAddr, orderMux))
 	}()
 
 	// 3) 把后端服务注册上去（这里直接调内存接口，省一次 HTTP）
@@ -50,5 +50,11 @@ func main() {
 	// 4) 网关
 	gw := newGateway(reg, *rate, *burst)
 	log.Printf("网关 %s", *gwAddr)
-	log.Fatal(http.ListenAndServe(*gwAddr, gw))
+	log.Fatal(listen(*gwAddr, gw))
+}
+
+// listen 起一个带请求头超时的 HTTP 服务，四个服务共用，免得有人慢连接把端口占死。
+func listen(addr string, h http.Handler) error {
+	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	return srv.ListenAndServe()
 }
